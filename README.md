@@ -1,17 +1,19 @@
 # Go Twinkle Tray
 
-使用 **Go + [MyGo](https://github.com/egoist/mygo)** 重写的 Windows 多显示器亮度与电源托盘控制工具（参考 [Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray) 与 [rusty-twinkle-tray](https://github.com/sidit77/rusty-twinkle-tray)）。
+**English** | [简体中文](./README.zh-CN.md)
 
-单文件可执行程序（约 12 MB），无需 Node.js / Electron 运行时，直接调用 Win32 / DXVA2 / DisplayConfig / WMI 原生接口。
+A Windows multi-monitor brightness & display power tray controller rewritten in **Go + [MyGo](https://github.com/egoist/mygo)** (inspired by [Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray) and [rusty-twinkle-tray](https://github.com/sidit77/rusty-twinkle-tray)).
+
+Ships as a ~12 MB standalone executable with no Node.js or Electron runtime, calling native Win32, DXVA2, DisplayConfig, and WMI APIs directly.
 
 ---
 
-## 界面预览
+## Screenshots
 
 <table>
   <tr>
-    <td align="center"><b>托盘弹出面板（深色）</b></td>
-    <td align="center"><b>托盘弹出面板（浅色）</b></td>
+    <td align="center"><b>Tray Flyout (Dark)</b></td>
+    <td align="center"><b>Tray Flyout (Light)</b></td>
   </tr>
   <tr>
     <td align="center"><img src="./docs/screenshots/flyout_dark.png" width="320" alt="Flyout Dark"/></td>
@@ -21,103 +23,103 @@
 
 <p align="center">
   <img src="./docs/screenshots/settings_monitors_dark.png" width="760" alt="Monitor Settings"/><br/>
-  <sub>显示器设置与亮度预设管理</sub>
+  <sub>Per-monitor overrides, remapping curves, and brightness profiles</sub>
 </p>
 
 <p align="center">
   <img src="./docs/screenshots/settings_hotkeys_dark.png" width="760" alt="Hotkey Settings"/><br/>
-  <sub>全局快捷键录制与自定义绑定</sub>
+  <sub>Global hotkey recorder and custom bindings</sub>
 </p>
 
 ---
 
-## 核心特性
+## Features
 
-- **多种亮度后端支持**
-  - **DDC/CI**：支持外接显示器亮度、对比度、音量、输入源（HDMI / DP / USB-C / VGA / DVI）与电源控制（VCP `0xD6`）
-  - **内屏亮度**：笔记本内屏优先通过 `\\.\LCD` IOCTL 与 WMI 调节
-  - **HDR / SDR 白点**：支持读取 HDR 状态并调节 Windows SDR 内容亮度滑块（DisplayConfig），支持设为主滑块
-  - **软件 Gamma 回退**：无硬件 DDC 时回退软件 Gamma 调暗，支持低于硬件最低亮度的「扩展最低亮度」
-- **托盘与 Fluent 界面**
-  - 托盘图标自动适配 Windows 深色/浅色任务栏
-  - 托盘图标上直接滚动鼠标滚轮调节全局亮度
-  - 现代 Fluent 风格弹出面板与设置窗口（支持 Mica / Acrylic / 纯色材质、深浅色与中英文自动切换）
-  - 屏幕亮度提示 OSD
-- **关屏与外设防误触**
-  - 支持 Windows 息屏 / DDC/CI 关屏 / 两者同时
-  - 可选关屏时屏蔽鼠标或全部键鼠输入，防止误触唤醒屏幕（支持关屏热键或连按 3 次 `Esc` 解锁）
-- **自动化与预设**
-  - 基于 NOAA 天文算法的日出/日落（`sunrise+15` / `sunset-30`）与定时亮度规则
-  - 空闲自动调暗（支持全屏应用/媒体播放跳过）与空闲释放内存
-  - 多屏亮度预设（Profiles），支持托盘右键菜单、面板快捷栏、快捷键循环切换与命令行调用
-- **全局热键、CLI 与 UDP 远程控制**
-  - 图形化快捷键录制器（支持 `Ctrl+CapsLock` 等非字符键与自定义带参绑定：设置固定亮度、应用指定预设、切换输入源）
-  - Windows Named Pipe IPC 单实例命令行控制
-  - 轻量 UDP 控制服务（支持访问密钥鉴权与局域网控制）
+- **Multiple Brightness Backends**
+  - **DDC/CI**: Control external monitor brightness, contrast, volume, input source (HDMI / DP / USB-C / VGA / DVI), and power mode (VCP `0xD6`).
+  - **Built-in Panels**: Adjust laptop displays via `\\.\LCD` IOCTL with WMI fallback.
+  - **HDR / SDR White Level**: Read HDR state and control the Windows SDR content brightness slider via DisplayConfig (optionally as the primary slider).
+  - **Software Gamma Fallback**: Gamma-based dimming for displays without DDC/CI, plus "Extend minimum brightness" below hardware min.
+- **Fluent Tray & UI**
+  - Auto-adapting light/dark tray icon for the Windows taskbar.
+  - Adjust global brightness directly by scrolling the mouse wheel over the tray icon or inside the flyout.
+  - Native Fluent flyout & settings window supporting Mica / Acrylic / Solid materials, dark/light themes, and English / Simplified Chinese auto-detection.
+  - On-screen brightness OSD overlay.
+- **Turn-Off & Input Protection**
+  - Turn off displays via Windows `SC_MONITORPOWER`, DDC/CI VCP `0xD6`, or both.
+  - Optional mouse-only or full keyboard+mouse input blocking while displays are off to prevent accidental wake-ups (unlock via turn-off hotkey or triple-press `Esc`).
+- **Automation & Profiles**
+  - NOAA solar calculation for sunrise/sunset (`sunrise+15` / `sunset-30`) and fixed-time brightness rules.
+  - Idle auto-dimming (with fullscreen & media-playback skip) and optional idle memory release.
+  - Multi-monitor brightness profiles accessible from the flyout bar, tray menu, hotkeys, and CLI.
+- **Global Hotkeys, CLI & UDP Control**
+  - Graphical hotkey recorder supporting keys like `Ctrl+CapsLock` (with low-level hook fallback) and parameterized actions (set brightness, apply profile, switch input source).
+  - Single-instance Named Pipe IPC for fast CLI control.
+  - Lightweight UDP remote control server with access-key authentication.
 
 ---
 
-## 命令行用法 (CLI)
+## CLI Usage
 
-当主程序已在托盘运行时，CLI 通过 Named Pipe 直接控制主程序；未运行时自动以离线模式执行并按配置映射亮度：
+When a tray instance is running, CLI commands are forwarded over Named Pipe IPC; otherwise, they run offline using saved monitor ordering and overrides:
 
 ```powershell
-# 列出所有已识别显示器及当前亮度
+# List detected monitors and current brightness
 "Go Twinkle Tray.exe" --list
 
-# 设置所有显示器（或指定索引）亮度为 60%
+# Set brightness to 60% for all monitors (or a specific index)
 "Go Twinkle Tray.exe" --set 60
 "Go Twinkle Tray.exe" --monitor 0 --set 60
 
-# 按步进增减亮度
+# Adjust brightness by delta
 "Go Twinkle Tray.exe" --delta -10
 
-# 应用指定亮度预设
-"Go Twinkle Tray.exe" --profile 夜间
+# Apply a saved profile
+"Go Twinkle Tray.exe" --profile Night
 
-# 关闭显示器
+# Turn off displays
 "Go Twinkle Tray.exe" --turn-off
 
-# 打开设置窗口 / 仅在托盘运行
+# Open settings / start minimized to tray
 "Go Twinkle Tray.exe" --settings
 "Go Twinkle Tray.exe" --tray
 ```
 
 ---
 
-## UDP 远程控制协议
+## UDP Protocol
 
-启用 UDP 服务后（默认端口 `27980`），可发送文本指令（若设置了访问密钥，则以 `<key> ` 作为前缀）：
+When enabled (default port `27980`), send plain-text commands (prefixed with `<key> ` if an access key is configured):
 
 ```text
-set <0-100>     设置所有显示器亮度
-delta <-100..100> 按步进增减亮度
-off             关闭显示器
-on              唤醒显示器并解除输入屏蔽
+set <0-100>       Set brightness for all displays
+delta <-100..100> Adjust brightness by delta
+off               Turn off displays
+on                Wake displays and release input block
 ```
 
 ---
 
-## 本地构建
+## Building from Source
 
-环境要求：**Go 1.27+**
+Requires **Go 1.27+**:
 
 ```bash
-# 运行测试与 Windows 交叉静态检查
+# Run unit tests and Windows cross-vet
 go test -race ./...
 GOOS=windows GOARCH=amd64 go vet ./...
 
-# 打包 Windows 可执行文件与安装包
+# Build Windows executable & installer
 go tool mygo build -platform windows/amd64
 ```
 
-构建产物位于 `build/windows-amd64/`：
-- `Go Twinkle Tray.exe`（便携单文件）
-- `go-twinkle-tray-setup-1.0.0-amd64.exe`（安装程序）
+Outputs are generated in `build/windows-amd64/`:
+- `Go Twinkle Tray.exe` (portable binary)
+- `go-twinkle-tray-setup-1.0.0-amd64.exe` (installer)
 
 ---
 
-## 致谢
+## Credits
 
 - [Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray)
 - [rusty-twinkle-tray](https://github.com/sidit77/rusty-twinkle-tray)
