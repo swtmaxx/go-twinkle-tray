@@ -125,7 +125,7 @@ func (s *winServer) Stop() {
 					break
 				}
 				if err == windows.ERROR_PIPE_BUSY {
-					_, _, _ = procWaitNamedPipe.Call(uintptr(unsafe.Pointer(pPtr)), 100)
+					_, _, _ = procWaitNamedPipe.Call(uintptr(unsafe.Pointer(pPtr)), 30)
 					continue
 				}
 				break
@@ -133,7 +133,7 @@ func (s *winServer) Stop() {
 		}
 		select {
 		case <-s.done:
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(150 * time.Millisecond):
 		}
 	})
 }

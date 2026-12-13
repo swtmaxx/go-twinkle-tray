@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -54,6 +55,11 @@ func (a *App) Run(openSettings bool) error {
 		a.powerWatcher = nil
 		b := a.blocker
 		a.blocker = nil
+		tr := a.tray
+		a.tray = nil
+		fw := a.flyoutWin
+		sw := a.settingsWin
+		ow := a.osdWin
 		if a.osdTimer != nil {
 			a.osdTimer.Stop()
 			a.osdTimer = nil
@@ -64,6 +70,15 @@ func (a *App) Run(openSettings bool) error {
 		}
 		a.postMu.Unlock()
 
+		if tr != nil {
+			tr.Destroy()
+		}
+		for _, w := range []*mygo.Window{fw, sw, ow} {
+			if w != nil && !w.IsDestroyed() && w.IsVisible() {
+				w.Hide()
+			}
+		}
+
 		a.tipMu.Lock()
 		if a.tipTimer != nil {
 			a.tipTimer.Stop()
@@ -71,17 +86,35 @@ func (a *App) Run(openSettings bool) error {
 		}
 		a.tipMu.Unlock()
 
-		a.hotkeys.Stop()
-		a.StopUDP()
-		a.StopTrayScroll()
-		a.StopIPC()
+		var wg sync.WaitGroup
+		runCleanup := func(fn func()) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				fn()
+			}()
+		}
+		runCleanup(func() { a.hotkeys.Stop() })
+		runCleanup(func() { a.StopUDP() })
+		runCleanup(func() { a.StopTrayScroll() })
+		runCleanup(func() { a.StopIPC() })
 		if pw != nil {
-			pw.Stop()
+			runCleanup(func() { pw.Stop() })
 		}
 		if b != nil {
-			b.Stop()
+			runCleanup(func() { b.Stop() })
 		}
-		a.FlushHWWrites()
+		runCleanup(func() { a.FlushHWWrites() })
+
+		done := make(chan struct{})
+		go func() {
+			wg.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(250 * time.Millisecond):
+		}
 		a.FlushConfigSave()
 	})
 
@@ -161,7 +194,6 @@ func (a *App) setupTray() {
 		tray.OnClick(func() { a.ToggleFlyout() })
 		tray.OnRightClick(func() {
 			tray.SetMenu(a.buildTrayMenu())
-			tray.PopUpMenu()
 		})
 	}
 }

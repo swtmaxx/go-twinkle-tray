@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	CurrentVersion = "1.0.1"
+	CurrentVersion = "1.0.2"
 	DefaultRepo    = "swtmaxx/go-twinkle-tray"
 
 	maxAPIBytes       = 2 << 20   // 2 MiB
