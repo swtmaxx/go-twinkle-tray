@@ -1,0 +1,6 @@
+{
+  "name": "Go Twinkle Tray",
+  "identifier": "com.gotwinkletray.app",
+  "version": "1.0.0",
+  "out": "build"
+}
