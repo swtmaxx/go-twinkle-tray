@@ -472,6 +472,17 @@ func (a *App) FlushHWWrites() {
 	}
 }
 
+var (
+	extendDimMu     sync.Mutex
+	extendDimActive = map[string]bool{}
+)
+
+func (a *App) MarkHotkeysResumedByEffect() {
+	a.postMu.Lock()
+	a.hotkeyPaused = false
+	a.postMu.Unlock()
+}
+
 func MapAndApplyBrightness(m winapi.MonitorState, uiPct int, snap *config.Config) {
 	if uiPct < 0 {
 		uiPct = 0
@@ -480,6 +491,9 @@ func MapAndApplyBrightness(m winapi.MonitorState, uiPct int, snap *config.Config
 	}
 	ov := snap.Overrides[m.ID]
 	val := float64(uiPct)
+	if ov.Normalize && val > 0 && val < 100 {
+		val = 100.0 * math.Pow(val/100.0, 1.4)
+	}
 	if strings.TrimSpace(ov.RemapBreakpoints) != "" {
 		if pts := gamma.ParseBreakpoints(ov.RemapBreakpoints); len(pts) > 0 {
 			val = gamma.MapBrightness(val, pts)
@@ -513,7 +527,28 @@ func MapAndApplyBrightness(m winapi.MonitorState, uiPct int, snap *config.Config
 		if uiPct < 20 {
 			gammaPct := 30 + uiPct*70/20
 			winapi.SetSoftwareBrightness(m.GdiName, gammaPct)
+			extendDimMu.Lock()
+			extendDimActive[m.ID] = true
+			extendDimMu.Unlock()
 		} else {
+			extendDimMu.Lock()
+			wasDimmed := extendDimActive[m.ID]
+			if wasDimmed {
+				delete(extendDimActive, m.ID)
+			}
+			extendDimMu.Unlock()
+			if wasDimmed {
+				winapi.SetSoftwareBrightness(m.GdiName, 100)
+			}
+		}
+	} else {
+		extendDimMu.Lock()
+		wasDimmed := extendDimActive[m.ID]
+		if wasDimmed {
+			delete(extendDimActive, m.ID)
+		}
+		extendDimMu.Unlock()
+		if wasDimmed {
 			winapi.SetSoftwareBrightness(m.GdiName, 100)
 		}
 	}
@@ -562,11 +597,15 @@ func (a *App) refreshMonitors(applyRestore bool) {
 			DisableWmi:       initSnap.DisableWmi,
 			DisableWin32:     initSnap.DisableWin32,
 			SoftwareFallback: initSnap.UseSoftwareBrightnessFallback,
+			CheckVcpWaitMs:   initSnap.CheckVcpWaitMs,
 		})
 		if gen != a.refreshGen.Load() {
 			return
 		}
-		if applyRestore {
+		a.idleMu.Lock()
+		isIdleDimmed := a.idleDimmed
+		a.idleMu.Unlock()
+		if applyRestore && !isIdleDimmed {
 			curSnap := a.Cfg.Snapshot()
 			if curSnap.RestoreFromConfig {
 				for i := range mons {

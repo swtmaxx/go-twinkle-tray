@@ -74,8 +74,8 @@ When a tray instance is running, CLI commands are forwarded over Named Pipe IPC;
 # Adjust brightness by delta
 "Go Twinkle Tray.exe" --delta -10
 
-# Apply a saved profile
-"Go Twinkle Tray.exe" --profile Night
+# Apply a saved profile (quote names containing spaces)
+"Go Twinkle Tray.exe" --profile "Night Mode"
 
 # Turn off displays
 "Go Twinkle Tray.exe" --turn-off

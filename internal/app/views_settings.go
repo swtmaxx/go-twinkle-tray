@@ -292,10 +292,6 @@ func (a *App) tabGeneral() {
 			a.Cfg.WithLock(func(c *config.Config) { c.OsdEnabled = v })
 			a.scheduleConfigSave()
 		})
-		switchCard(a, "settings.animate", "", a.UseNativeAnimation, func(v bool) {
-			a.Cfg.WithLock(func(c *config.Config) { c.UseNativeAnimation = v })
-			a.scheduleConfigSave()
-		})
 		settingCard(a, "settings.taskbar_gap", "", func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.TextInput(a.TaskbarGap).Style(s.Width(80))
@@ -312,10 +308,6 @@ func (a *App) tabGeneral() {
 					a.toastSaved()
 				})
 			})
-		})
-		switchCard(a, "settings.taskbar_override", "", a.OverrideTaskbarPos, func(v bool) {
-			a.Cfg.WithLock(func(c *config.Config) { c.OverrideTaskbarPos = v })
-			a.scheduleConfigSave()
 		})
 		switchCard(a, "settings.kill_idle", "", a.KillWhenIdle, func(v bool) {
 			a.Cfg.WithLock(func(c *config.Config) { c.KillWhenIdle = v })
@@ -356,10 +348,6 @@ func (a *App) tabGeneral() {
 					a.Cfg.WithLock(func(c *config.Config) { c.Logging = v })
 					a.scheduleConfigSave()
 				})
-				switchCard(a, "settings.adv.console", "", a.ShowConsole, func(v bool) {
-					a.Cfg.WithLock(func(c *config.Config) { c.ShowConsole = v })
-					a.scheduleConfigSave()
-				})
 				switchCard(a, "settings.adv.disable_mouse", "", a.DisableMouseEvents, func(v bool) {
 					a.Cfg.WithLock(func(c *config.Config) { c.DisableMouseEvents = v })
 					a.scheduleConfigSave()
@@ -373,10 +361,6 @@ func (a *App) tabGeneral() {
 					a.Cfg.WithLock(func(c *config.Config) { c.DisableWin32 = v })
 					a.scheduleConfigSave()
 					a.RefreshMonitorsAsync()
-				})
-				switchCard(a, "settings.adv.disable_apple", "", a.DisableAppleStudio, func(v bool) {
-					a.Cfg.WithLock(func(c *config.Config) { c.DisableAppleStudio = v })
-					a.scheduleConfigSave()
 				})
 				switchCard(a, "settings.adv.disable_throttle", "", a.DisableThrottling, func(v bool) {
 					a.Cfg.WithLock(func(c *config.Config) { c.DisableThrottling = v })
@@ -495,6 +479,7 @@ func (a *App) tabMonitors() {
 								})
 								a.scheduleConfigSave()
 								a.ForceStructureRefresh()
+								a.scheduleRefreshTrayTooltip()
 								a.toastSaved()
 							})
 						})
@@ -610,6 +595,7 @@ func (a *App) tabMonitors() {
 							c.Overrides[m.ID] = o
 						})
 						a.scheduleConfigSave()
+						a.ReapplyMonitorBrightness(m.ID)
 					})
 
 					if m.HasContrast {
@@ -898,10 +884,6 @@ func (a *App) tabAutomation() {
 			a.Cfg.WithLock(func(c *config.Config) { c.DisableOnLockScreen = v })
 			a.scheduleConfigSave()
 		})
-		switchCard(a, "settings.auto.lightsensor", "", a.LightSensorEnabled, func(v bool) {
-			a.Cfg.WithLock(func(c *config.Config) { c.LightSensorEnabled = v })
-			a.scheduleConfigSave()
-		})
 		settingCard(a, "settings.auto.idle_min", "", func() {
 			ui.TextInput(a.IdleMinutes).Style(s.Width(100))
 		})
@@ -986,6 +968,7 @@ func (a *App) tabHotkeys() {
 					c.TurnOffHotkey = off
 				})
 				a.scheduleConfigSave()
+				a.MarkHotkeysResumedByEffect()
 				a.ReloadHotkeys()
 			}
 		})
@@ -1033,7 +1016,7 @@ func (a *App) tabHotkeys() {
 		settingCard(a, "settings.hotkeys.target", "", func() {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
 				hotkeyRecorder(a, newCombo)
-				ui.TextInput(newTarget).Style(s.Width(95))
+				ui.TextInput(newTarget).Placeholder(a.T("settings.hotkeys.target_ph")).Style(s.Width(100))
 				ui.TextInput(newArg).Placeholder(a.T("settings.hotkeys.arg")).Style(s.Width(120))
 				ui.Button(a.T("btn.add")).OnClick(func() {
 					if a.AddCustomHotkey(newCombo.Peek(), newAction.Peek(), newTarget.Peek(), newArg.Peek()) {

@@ -74,8 +74,8 @@
 # 按步进增减亮度
 "Go Twinkle Tray.exe" --delta -10
 
-# 应用指定亮度预设
-"Go Twinkle Tray.exe" --profile 夜间
+# 应用指定亮度预设（若名称包含空格请加引号）
+"Go Twinkle Tray.exe" --profile "夜间模式"
 
 # 关闭显示器
 "Go Twinkle Tray.exe" --turn-off

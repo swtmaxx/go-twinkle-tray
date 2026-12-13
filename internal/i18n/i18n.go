@@ -225,6 +225,7 @@ var dict = map[string]pair{
 	"settings.hotkeys.press":          {"请按快捷键...", "Press keys..."},
 	"settings.hotkeys.action":         {"动作", "Action"},
 	"settings.hotkeys.target":         {"目标显示器（留空为全部）", "Target display (blank = all)"},
+	"settings.hotkeys.target_ph":      {"留空为全部", "All (or name)"},
 	"settings.hotkeys.act.up":         {"增加亮度", "Brightness +"},
 	"settings.hotkeys.act.down":       {"降低亮度", "Brightness -"},
 	"settings.hotkeys.act.off":        {"关闭屏幕", "Turn Off"},

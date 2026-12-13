@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -159,6 +160,7 @@ func EnumerateMonitorsWithOptions(opts EnumerateOptions) []MonitorState {
 		hasTgt   bool
 	}
 	var cands []candidate
+	seenIDs := make(map[string]int, len(hmons))
 	for idx, hmon := range hmons {
 		var mi monitorInfoExW
 		mi.CbSize = uint32(unsafe.Sizeof(mi))
@@ -175,6 +177,10 @@ func EnumerateMonitorsWithOptions(opts EnumerateOptions) []MonitorState {
 		if id == "" {
 			id = gdiName
 		}
+		if cnt := seenIDs[id]; cnt > 0 {
+			id = fmt.Sprintf("%s#%s", id, gdiName)
+		}
+		seenIDs[id]++
 		tgt, hasTgt := targetsByGdi[gdiName]
 		cands = append(cands, candidate{
 			hmon:    hmon,
@@ -215,7 +221,7 @@ func EnumerateMonitorsWithOptions(opts EnumerateOptions) []MonitorState {
 			st.SdrWhiteLevel = sdrPct
 		}
 
-		if ddcState, ok := probeDDC(c.hmon, &st, opts.DisableHighLevel); ok {
+		if ddcState, ok := probeDDC(c.hmon, &st, opts.DisableHighLevel, opts.CheckVcpWaitMs); ok {
 			st = ddcState
 		} else if !opts.DisableWmi && !internalClaimed && (!hasInternalTarget || (c.hasTgt && c.target.internal)) {
 			if wmiB, ok := probeInternalBrightness(); ok {
@@ -266,6 +272,14 @@ func queryDisplayDevice(gdiName string) (name, id string) {
 }
 
 func withPhysicalMonitor(hmon uintptr, fn func(h windows.Handle, desc string)) bool {
+	return withPhysicalMonitors(hmon, func(handles []windows.Handle, desc string) {
+		if len(handles) > 0 {
+			fn(handles[0], desc)
+		}
+	})
+}
+
+func withPhysicalMonitors(hmon uintptr, fn func(handles []windows.Handle, desc string)) bool {
 	var count uint32
 	r, _, _ := procGetNumPhysMonitors.Call(hmon, uintptr(unsafe.Pointer(&count)))
 	if r == 0 || count == 0 {
@@ -277,8 +291,12 @@ func withPhysicalMonitor(hmon uintptr, fn func(h windows.Handle, desc string)) b
 		return false
 	}
 	defer procDestroyPhysMonitors.Call(uintptr(count), uintptr(unsafe.Pointer(&pms[0])))
+	handles := make([]windows.Handle, len(pms))
+	for i := range pms {
+		handles[i] = pms[i].Handle
+	}
 	desc := strings.TrimSpace(windows.UTF16ToString(pms[0].Description[:]))
-	fn(pms[0].Handle, desc)
+	fn(handles, desc)
 	return true
 }
 
@@ -295,7 +313,7 @@ func findHMonitorByGdi(gdiName string) uintptr {
 	return found
 }
 
-func probeDDC(hmon uintptr, base *MonitorState, disableHighLevel bool) (MonitorState, bool) {
+func probeDDC(hmon uintptr, base *MonitorState, disableHighLevel bool, checkWaitMs int) (MonitorState, bool) {
 	st := *base
 	var ok bool
 	withPhysicalMonitor(hmon, func(h windows.Handle, desc string) {
@@ -324,6 +342,19 @@ func probeDDC(hmon uintptr, base *MonitorState, disableHighLevel bool) (MonitorS
 				st.MaxValue = maxV
 				st.Brightness = scalePercentUint32(curV, 0, maxV)
 				ok = true
+			} else if checkWaitMs > 0 {
+				wait := checkWaitMs
+				if wait > 500 {
+					wait = 500
+				}
+				time.Sleep(time.Duration(wait) * time.Millisecond)
+				if curV, maxV, vOk := getVCP(h, ddc.VcpBrightness); vOk && maxV > 0 {
+					st.Backend = BackendDDC
+					st.MinValue = 0
+					st.MaxValue = maxV
+					st.Brightness = scalePercentUint32(curV, 0, maxV)
+					ok = true
+				}
 			}
 		}
 
@@ -415,20 +446,27 @@ func SetMonitorBrightness(m *MonitorState, val int, disableHighLevel bool) bool 
 			return false
 		}
 		var success bool
-		withPhysicalMonitor(hmon, func(h windows.Handle, _ string) {
+		withPhysicalMonitors(hmon, func(handles []windows.Handle, _ string) {
 			span := m.MaxValue - m.MinValue
 			if span == 0 {
 				span = 100
 			}
 			raw := m.MinValue + uint32(val)*span/100
-			if !disableHighLevel {
-				if r, _, _ := procSetMonitorBrightness.Call(uintptr(h), uintptr(raw)); r != 0 {
-					success = true
-					return
+			for _, h := range handles {
+				applied := false
+				if !disableHighLevel {
+					if r, _, _ := procSetMonitorBrightness.Call(uintptr(h), uintptr(raw)); r != 0 {
+						applied = true
+					}
 				}
-			}
-			if r, _, _ := procSetVCPFeature.Call(uintptr(h), uintptr(ddc.VcpBrightness), uintptr(raw)); r != 0 {
-				success = true
+				if !applied {
+					if r, _, _ := procSetVCPFeature.Call(uintptr(h), uintptr(ddc.VcpBrightness), uintptr(raw)); r != 0 {
+						applied = true
+					}
+				}
+				if applied {
+					success = true
+				}
 			}
 		})
 		return success
@@ -442,9 +480,13 @@ func SetMonitorVCP(m *MonitorState, code uint8, val uint32) bool {
 		return false
 	}
 	var success bool
-	withPhysicalMonitor(hmon, func(h windows.Handle, _ string) {
-		r, _, _ := procSetVCPFeature.Call(uintptr(h), uintptr(code), uintptr(val))
-		success = r != 0
+	withPhysicalMonitors(hmon, func(handles []windows.Handle, _ string) {
+		for _, h := range handles {
+			r, _, _ := procSetVCPFeature.Call(uintptr(h), uintptr(code), uintptr(val))
+			if r != 0 {
+				success = true
+			}
+		}
 	})
 	return success
 }
@@ -667,15 +709,32 @@ func ForegroundProcessName() string {
 	return filepath.Base(windows.UTF16ToString(buf[:size]))
 }
 
+var (
+	mediaCacheMu   sync.Mutex
+	mediaCachedAt  time.Time
+	mediaCachedVal bool
+)
+
 func IsMediaPlaying() bool {
+	mediaCacheMu.Lock()
+	if !mediaCachedAt.IsZero() && time.Since(mediaCachedAt) < 30*time.Second {
+		val := mediaCachedVal
+		mediaCacheMu.Unlock()
+		return val
+	}
+	mediaCacheMu.Unlock()
+
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
 		"Add-Type -AssemblyName System.Runtime.WindowsRuntime; $t=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]::RequestAsync().GetAwaiter().GetResult(); $s=$t.GetCurrentSession(); if($s -and $s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'){'1'}")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, err := cmd.Output()
-	if err != nil {
-		return false
-	}
-	return strings.TrimSpace(string(out)) == "1"
+	playing := err == nil && strings.TrimSpace(string(out)) == "1"
+
+	mediaCacheMu.Lock()
+	mediaCachedAt = time.Now()
+	mediaCachedVal = playing
+	mediaCacheMu.Unlock()
+	return playing
 }
 
 func OpenFolderInExplorer(dir string) {

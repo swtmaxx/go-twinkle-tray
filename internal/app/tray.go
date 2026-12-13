@@ -224,15 +224,21 @@ func (a *App) ToggleFlyout() {
 	}
 
 	mons := a.GetMonitors()
-	h := 118 + len(mons)*118
+	snap := a.Cfg.Snapshot()
+	visibleCount := 0
+	for _, m := range mons {
+		if ov, ok := snap.Overrides[m.ID]; ok && ov.Hidden {
+			continue
+		}
+		visibleCount++
+	}
+	h := 118 + visibleCount*118
 	if h < 200 {
 		h = 200
 	}
 	if h > 580 {
 		h = 580
 	}
-
-	snap := a.Cfg.Snapshot()
 	gap := snap.TaskbarGap
 	if gap < 0 || gap > 100 {
 		gap = 8

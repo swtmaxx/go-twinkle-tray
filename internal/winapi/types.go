@@ -46,6 +46,7 @@ type EnumerateOptions struct {
 	DisableWmi       bool
 	DisableWin32     bool
 	SoftwareFallback bool
+	CheckVcpWaitMs   int
 }
 
 type InputBlocker interface {

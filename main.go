@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -161,29 +162,47 @@ func main() {
 		os.Exit(runCLI(*listFlag, *setFlag, *deltaFlag, *turnOffFlag, *monitorFlag, *profileFlag))
 	}
 
+	cfg := config.Load()
+
 	diagPath := filepath.Join(os.TempDir(), "go-twinkle-tray-diag.log")
+	if fi, err := os.Stat(diagPath); err == nil && fi.Size() > (1<<20) {
+		_ = os.Truncate(diagPath, 0)
+	}
+	var diagFile *os.File
 	if df, err := os.OpenFile(diagPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-		log.SetOutput(df)
+		diagFile = df
 		_ = debug.SetCrashOutput(df, debug.CrashOptions{})
 		defer df.Close()
 	}
-	log.Printf("=== startup pid=%d args=%v ===", os.Getpid(), os.Args)
+	if cfg.Logging && diagFile != nil {
+		log.SetOutput(diagFile)
+		log.Printf("=== startup pid=%d args=%v ===", os.Getpid(), os.Args)
+	} else {
+		log.SetOutput(io.Discard)
+	}
 
 	defer func() {
 		if r := recover(); r != nil {
+			if diagFile != nil {
+				log.SetOutput(diagFile)
+			}
 			stack := string(debug.Stack())
 			log.Printf("PANIC: %v\n%s", r, stack)
 			showErrorBox("Go Twinkle Tray Crash", fmt.Sprintf("Panic: %v\n\nLog: %s", r, diagPath))
 		}
 	}()
 
-	cfg := config.Load()
 	application := app.NewApp(cfg, embeddedIconPNG, embeddedLightPNG, embeddedDarkPNG)
 
 	if err := application.Run(*settingsFlag); err != nil {
+		if diagFile != nil {
+			log.SetOutput(diagFile)
+		}
 		log.Printf("Run error: %v", err)
 		showErrorBox("Go Twinkle Tray Error", fmt.Sprintf("%v\n\nLog: %s", err, diagPath))
 		os.Exit(1)
 	}
-	log.Printf("=== normal exit ===")
+	if cfg.Logging {
+		log.Printf("=== normal exit ===")
+	}
 }
