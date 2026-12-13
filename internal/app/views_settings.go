@@ -14,6 +14,7 @@ import (
 	"go-twinkle-tray/internal/config"
 	"go-twinkle-tray/internal/i18n"
 	"go-twinkle-tray/internal/sun"
+	"go-twinkle-tray/internal/updater"
 	"go-twinkle-tray/internal/winapi"
 )
 
@@ -161,8 +162,22 @@ func (a *App) SettingsView() {
 				}
 
 				ui.Spacer()
-				ui.Box().Style(s.Width(s.Fill), s.Padding(8, 12)).Children(func() {
-					ui.Text("v1.0.0 · Go + MyGo").Style(s.Dynamic(func() s.Attr {
+				ui.ButtonBase().Style(s.Dynamic(func() s.Attr {
+					p := a.pal(false)
+					return s.Of(
+						s.Width(s.Fill),
+						s.Padding(8, 12),
+						s.Radius(6),
+						s.Justify(s.Start),
+						s.Background(s.RGBA(0, 0, 0, 0)),
+						s.Cursor(s.CursorPointer),
+						s.Hover(s.Background(p.SurfaceHover)),
+					)
+				})).OnClick(func() {
+					a.ResumeHotkeysIfPaused()
+					a.ActiveTab.Set(5)
+				}).Children(func() {
+					ui.Text("v" + updater.CurrentVersion + " · Go + MyGo").Style(s.Dynamic(func() s.Attr {
 						return s.Of(s.FontSize(11), s.TextColor(a.pal(false).Muted))
 					}))
 				})
@@ -1171,6 +1186,82 @@ func (a *App) tabAdvanced() {
 					return
 				}
 				a.toastSaved()
+			})
+		})
+
+		ui.Box().Style(s.Height(6))
+		sectionHeader(a, "settings.section.updates")
+		ui.Row().Style(s.Dynamic(func() s.Attr {
+			p := a.pal(isContextVibrant())
+			return s.Of(
+				s.Width(s.Fill),
+				s.Padding(13, 16),
+				s.Align(s.Center),
+				s.Gap(16),
+				s.Radius(8),
+				s.Background(p.Surface),
+				s.BorderWidth(1),
+				s.BorderColor(p.Border),
+			)
+		})).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+				ui.Text(func() string {
+					return fmt.Sprintf("%s: v%s", a.T("settings.update.current")(), updater.CurrentVersion)
+				}).Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(a.pal(false).Text))
+				}))
+				ui.Text(func() string {
+					_ = a.LangName.Get()
+					st := a.UpdateState.Get()
+					switch st {
+					case "checking":
+						return i18n.T("settings.update.checking")
+					case "uptodate":
+						return i18n.T("settings.update.uptodate")
+					case "available":
+						return fmt.Sprintf(i18n.T("settings.update.available"), a.UpdateLatestVer.Get())
+					case "downloading":
+						return i18n.T("settings.update.downloading")
+					case "error":
+						return fmt.Sprintf(i18n.T("settings.update.failed"), a.UpdateError.Get())
+					case "dl_error":
+						return fmt.Sprintf(i18n.T("settings.update.dl_failed"), a.UpdateError.Get())
+					default:
+						return "GitHub: " + updater.DefaultRepo
+					}
+				}).Style(s.Dynamic(func() s.Attr {
+					p := a.pal(false)
+					fg := p.Muted
+					switch a.UpdateState.Get() {
+					case "available":
+						fg = p.Accent
+					case "error", "dl_error":
+						fg = p.Danger
+					}
+					return s.Of(s.FontSize(11), s.TextColor(fg), s.LineHeight(1.35))
+				}))
+			})
+
+			ui.DynamicOn(a.UpdateState.Get, func(st string) {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Button(a.T("settings.update.open_release")).OnClick(func() {
+						a.OpenUpdateReleasePage()
+					})
+					switch st {
+					case "available":
+						ui.PrimaryButton(a.T("settings.update.install")).OnClick(func() {
+							a.DownloadAndInstallUpdateAsync()
+						})
+					case "checking":
+						ui.Button(a.T("settings.update.checking")).OnClick(func() {})
+					case "downloading":
+						ui.Button(a.T("settings.update.downloading")).OnClick(func() {})
+					default:
+						ui.PrimaryButton(a.T("settings.update.check")).OnClick(func() {
+							a.CheckForUpdatesAsync()
+						})
+					}
+				})
 			})
 		})
 	})

@@ -1,10 +1,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
 	"net"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +25,7 @@ import (
 	"go-twinkle-tray/internal/i18n"
 	"go-twinkle-tray/internal/ipc"
 	"go-twinkle-tray/internal/udp"
+	"go-twinkle-tray/internal/updater"
 	"go-twinkle-tray/internal/winapi"
 )
 
@@ -157,6 +162,15 @@ type App struct {
 	tipTimer       *time.Timer
 	quitCh         chan struct{}
 	quitOnce       sync.Once
+
+	UpdateState     *ui.Signal[string]
+	UpdateLatestVer *ui.Signal[string]
+	UpdateHTMLURL   *ui.Signal[string]
+	UpdateAssetURL  *ui.Signal[string]
+	UpdateAssetName *ui.Signal[string]
+	UpdateError     *ui.Signal[string]
+	updateMu        sync.Mutex
+	updateBusy      bool
 }
 
 func NewApp(cfg *config.Config, iconPNG, lightPNG, darkPNG []byte) *App {
@@ -241,6 +255,12 @@ func NewApp(cfg *config.Config, iconPNG, lightPNG, darkPNG []byte) *App {
 		OsdLabel:          ui.NewSignal(""),
 		OsdValue:          ui.NewSignal(100),
 		OsdIsUnlock:       ui.NewSignal(false),
+		UpdateState:       ui.NewSignal(""),
+		UpdateLatestVer:   ui.NewSignal(""),
+		UpdateHTMLURL:     ui.NewSignal("https://github.com/" + updater.DefaultRepo + "/releases"),
+		UpdateAssetURL:    ui.NewSignal(""),
+		UpdateAssetName:   ui.NewSignal(""),
+		UpdateError:       ui.NewSignal(""),
 		hotkeys:           winapi.NewHotkeyManager(),
 		idleSnapshot:      map[string]int{},
 	}
@@ -1713,4 +1733,120 @@ func (a *App) handleIPCRequest(req string) string {
 	default:
 		return "ERR unknown command"
 	}
+}
+
+func (a *App) CheckForUpdatesAsync() {
+	a.updateMu.Lock()
+	if a.updateBusy {
+		a.updateMu.Unlock()
+		return
+	}
+	a.updateBusy = true
+	a.updateMu.Unlock()
+
+	a.UpdateError.Set("")
+	a.UpdateState.Set("checking")
+
+	go func() {
+		info, hasUpdate, err := updater.CheckLatest(context.Background(), updater.DefaultRepo, updater.CurrentVersion)
+		mygo.RunOnMain(func() {
+			a.updateMu.Lock()
+			a.updateBusy = false
+			a.updateMu.Unlock()
+
+			if err != nil {
+				a.UpdateError.Set(err.Error())
+				a.UpdateState.Set("error")
+				return
+			}
+			a.UpdateLatestVer.Set(info.Version)
+			if info.HTMLURL != "" {
+				a.UpdateHTMLURL.Set(info.HTMLURL)
+			}
+			a.UpdateAssetURL.Set(info.AssetURL)
+			a.UpdateAssetName.Set(info.AssetName)
+			if hasUpdate {
+				a.UpdateState.Set("available")
+			} else {
+				a.UpdateState.Set("uptodate")
+			}
+		})
+	}()
+}
+
+func (a *App) DownloadAndInstallUpdateAsync() {
+	assetURL := strings.TrimSpace(a.UpdateAssetURL.Peek())
+	assetName := strings.TrimSpace(a.UpdateAssetName.Peek())
+	htmlURL := strings.TrimSpace(a.UpdateHTMLURL.Peek())
+	if assetURL == "" {
+		a.OpenUpdateReleasePage()
+		return
+	}
+
+	a.updateMu.Lock()
+	if a.updateBusy {
+		a.updateMu.Unlock()
+		return
+	}
+	a.updateBusy = true
+	a.updateMu.Unlock()
+
+	a.UpdateError.Set("")
+	a.UpdateState.Set("downloading")
+
+	go func() {
+		dest := updater.DefaultTempInstallerPath(assetName)
+		err := updater.DownloadInstaller(context.Background(), assetURL, dest)
+		if err != nil {
+			mygo.RunOnMain(func() {
+				a.updateMu.Lock()
+				a.updateBusy = false
+				a.updateMu.Unlock()
+				a.UpdateError.Set(err.Error())
+				a.UpdateState.Set("dl_error")
+			})
+			return
+		}
+
+		isSetup := strings.Contains(strings.ToLower(filepath.Base(dest)), "setup")
+		if runtime.GOOS == "windows" && isSetup {
+			if launchErr := exec.Command(dest).Start(); launchErr != nil {
+				mygo.RunOnMain(func() {
+					a.updateMu.Lock()
+					a.updateBusy = false
+					a.updateMu.Unlock()
+					a.UpdateError.Set(launchErr.Error())
+					a.UpdateState.Set("dl_error")
+				})
+				return
+			}
+			mygo.RunOnMain(func() {
+				a.updateMu.Lock()
+				a.updateBusy = false
+				a.updateMu.Unlock()
+				a.UpdateState.Set("available")
+				mygo.App.Quit()
+			})
+			return
+		}
+
+		mygo.RunOnMain(func() {
+			a.updateMu.Lock()
+			a.updateBusy = false
+			a.updateMu.Unlock()
+			a.UpdateState.Set("available")
+			winapi.OpenFolderInExplorer(filepath.Dir(dest))
+			if htmlURL != "" {
+				_ = mygo.Shell.OpenExternal(htmlURL)
+			}
+		})
+	}()
+}
+
+func (a *App) OpenUpdateReleasePage() {
+	u := strings.TrimSpace(a.UpdateHTMLURL.Peek())
+	if u == "" {
+		u = "https://github.com/" + updater.DefaultRepo + "/releases"
+	}
+	_ = mygo.Shell.OpenExternal(u)
 }
