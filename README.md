@@ -6,6 +6,31 @@
 
 ---
 
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center"><b>托盘弹出面板（深色）</b></td>
+    <td align="center"><b>托盘弹出面板（浅色）</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="./docs/screenshots/flyout_dark.png" width="320" alt="Flyout Dark"/></td>
+    <td align="center"><img src="./docs/screenshots/flyout_light.png" width="320" alt="Flyout Light"/></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="./docs/screenshots/settings_monitors_dark.png" width="760" alt="Monitor Settings"/><br/>
+  <sub>显示器设置与亮度预设管理</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/settings_hotkeys_dark.png" width="760" alt="Hotkey Settings"/><br/>
+  <sub>全局快捷键录制与自定义绑定</sub>
+</p>
+
+---
+
 ## 核心特性
 
 - **多种亮度后端支持**
