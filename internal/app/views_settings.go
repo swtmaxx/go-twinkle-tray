@@ -974,6 +974,21 @@ func (a *App) tabHotkeys() {
 		settingCard(a, "settings.hotkeys.off", "", func() {
 			hotkeyRecorder(a, a.HotkeyOff)
 		})
+		ui.Effect(func() {
+			inc := a.HotkeyInc.Get()
+			dec := a.HotkeyDec.Get()
+			off := a.HotkeyOff.Get()
+			cur := a.Cfg.Snapshot()
+			if inc != cur.BrightnessIncreaseHotkey || dec != cur.BrightnessDecreaseHotkey || off != cur.TurnOffHotkey {
+				a.Cfg.WithLock(func(c *config.Config) {
+					c.BrightnessIncreaseHotkey = inc
+					c.BrightnessDecreaseHotkey = dec
+					c.TurnOffHotkey = off
+				})
+				a.scheduleConfigSave()
+				a.ReloadHotkeys()
+			}
+		})
 		settingCard(a, "settings.hotkeys.step", "", func() {
 			ui.TextInput(a.HotkeyStep).Style(s.Width(100))
 		})
