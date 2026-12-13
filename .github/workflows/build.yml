@@ -26,6 +26,9 @@ jobs:
       - name: Run Windows vet
         run: GOOS=windows GOARCH=amd64 go vet ./...
 
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+
       - name: Build Windows artifacts
         run: go tool mygo build -platform windows/amd64
 
